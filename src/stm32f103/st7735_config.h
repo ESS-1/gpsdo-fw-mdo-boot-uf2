@@ -18,8 +18,10 @@ __attribute__((weak)) SPI_HandleTypeDef h_lcd_spi = { .instance = LCD_SPI };
 
 #define ST7735_INIT_CMDS     lcd_init_commands
 
+// Total GRAM gate lines for hardware scrolling
+#define ST7735_GRAM_HEIGHT  160
+
 // 160x80 with ST7735S (no color inversion), rotate left
-#define ST7735_IS_160X80_NOINV 1
 #define ST7735_XSTART 0
 #define ST7735_YSTART 24
 #define ST7735_WIDTH  160
