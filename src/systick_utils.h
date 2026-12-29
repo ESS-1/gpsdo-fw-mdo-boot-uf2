@@ -1,3 +1,5 @@
+// Copyright (c) 2026, Eugene Shelkovin
+
 #pragma once
 
 #include <stdint.h>

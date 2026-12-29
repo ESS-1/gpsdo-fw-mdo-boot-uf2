@@ -6,6 +6,8 @@
  * to integrate HAL-based drivers without bringing in the full HAL.
  *
  * Only I2C_MEMADD_SIZE_8BIT is supported.
+ *
+ * Copyright (c) 2026, Eugene Shelkovin
  */
 
 #pragma once

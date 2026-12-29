@@ -5,6 +5,7 @@
 ## Copyright (C) 2010 Piotr Esden-Tempski <piotr@esden.net>
 ## Copyright (C) 2013 Frantisek Burian <BuFran@seznam.cz>
 ## Copyright (C) 2016 Devan Lai
+## Copyright (C) 2026 Eugene Shelkovin
 ##
 ## This library is free software: you can redistribute it and/or modify
 ## it under the terms of the GNU Lesser General Public License as published by

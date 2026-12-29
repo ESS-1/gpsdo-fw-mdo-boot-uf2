@@ -1,3 +1,5 @@
+// Copyright (c) 2026, Eugene Shelkovin
+
 #include <libopencm3/cm3/systick.h>
 #include <libopencm3/cm3/nvic.h>
 #include <libopencm3/cm3/scb.h>

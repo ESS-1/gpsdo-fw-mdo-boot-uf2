@@ -1,6 +1,8 @@
 /**
  * @file systick_hal.h
  * @brief STM32 HAL_SysTick and HAL_GetTick compatibility shim for libopencm3.
+ *
+ * Copyright (c) 2026, Eugene Shelkovin
  */
 
 #pragma once

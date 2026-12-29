@@ -1,4 +1,5 @@
 ## Copyright (c) 2016, Devan Lai
+## Copyright (c) 2026, Eugene Shelkovin
 ##
 ## Permission to use, copy, modify, and/or distribute this software
 ## for any purpose with or without fee is hereby granted, provided

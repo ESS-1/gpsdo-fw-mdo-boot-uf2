@@ -1,3 +1,5 @@
+// Copyright (c) 2026, Eugene Shelkovin
+
 #include "bootlog.h"
 #include "st7735.h"
 #include "compressed_font.h"

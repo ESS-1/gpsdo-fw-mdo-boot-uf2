@@ -1,3 +1,5 @@
+// Copyright (c) 2026, Eugene Shelkovin
+
 #include <stdint.h>
 #include "flashmap.h"
 #include "st7735.h"

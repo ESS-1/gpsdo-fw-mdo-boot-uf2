@@ -4,6 +4,8 @@
  *
  * Provides a minimal implementation of STM32 HAL SPI APIs
  * to integrate HAL-based drivers without bringing in the full HAL.
+ *
+ * Copyright (c) 2026, Eugene Shelkovin
  */
 
 #pragma once
