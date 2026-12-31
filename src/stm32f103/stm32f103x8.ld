@@ -1,5 +1,11 @@
 /* Linker script for STM32F103xB, 128K flash, 20K RAM. */
 
+/* Validate section sizes */
+ASSERT(
+    (__BOOTLOADER_SIZE__ + __BOOTLOADER_DATA_SIZE__ + __APP_SIZE__ + __PLUGIN_MODULE_SIZE__ + __EEPROM_SIZE__) == __TOTAL_FLASH_SIZE__,
+    "Error: Flash section sizes must sum to __TOTAL_FLASH_SIZE__"
+);
+
 /* Memory regions. */
 MEMORY
 {

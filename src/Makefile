@@ -104,28 +104,13 @@ CPPFLAGS += -I$(HAL_SHIM_DIR)/
 CPPFLAGS += -I$(TARGET_COMMON_DIR)/
 CPPFLAGS += -I$(TARGET_SPEC_DIR)/
 
-# Add BOOTLOADER_SIZE and BOOTLOADER_DATA_SIZE to the preprocessor definitions and linker flags
-ifndef BOOTLOADER_SIZE
-  $(error [ERROR] BOOTLOADER_SIZE is not defined in targets.mk for TARGET=$(TARGET))
-endif
-CPPFLAGS += -DBOOTLOADER_SIZE=$(BOOTLOADER_SIZE)
-LDFLAGS += -Wl,--defsym=__BOOTLOADER_SIZE__=$(BOOTLOADER_SIZE)
+# Add flash layout constants to the preprocessor definitions and linker flags
+FLASH_VARS := TOTAL_FLASH_SIZE BOOTLOADER_SIZE BOOTLOADER_DATA_SIZE \
+              APP_SIZE PLUGIN_MODULE_SIZE EEPROM_SIZE SECTION_METADATA_SIZE
 
-ifndef BOOTLOADER_DATA_SIZE
-  $(error [ERROR] BOOTLOADER_DATA_SIZE is not defined in targets.mk for TARGET=$(TARGET))
-endif
-CPPFLAGS += -DBOOTLOADER_DATA_SIZE=$(BOOTLOADER_DATA_SIZE)
-LDFLAGS += -Wl,--defsym=__BOOTLOADER_DATA_SIZE__=$(BOOTLOADER_DATA_SIZE)
-
-# Add TOTAL_FLASH_SIZE, APP_SIZE, PLUGIN_MODULE_SIZE, and EEPROM_SIZE to the preprocessor definitions
-CPPFLAGS += -DTOTAL_FLASH_SIZE=$(TOTAL_FLASH_SIZE)
-CPPFLAGS += -DAPP_SIZE=$(APP_SIZE)
-CPPFLAGS += -DPLUGIN_MODULE_SIZE=$(PLUGIN_MODULE_SIZE)
-CPPFLAGS += -DEEPROM_SIZE=$(EEPROM_SIZE)
-
-# Add SECTION_METADATA_SIZE to the preprocessor definitions
-CPPFLAGS += -DSECTION_METADATA_SIZE=$(SECTION_METADATA_SIZE)
-LDFLAGS  += -Wl,--defsym=__SECTION_METADATA_SIZE__=$(SECTION_METADATA_SIZE)
+$(foreach v,$(FLASH_VARS),$(if $($(v)),,$(error [ERROR] $(v) is not defined in targets.mk for TARGET=$(TARGET))))
+CPPFLAGS += $(foreach v,$(FLASH_VARS),-D$(v)=$($(v)))
+LDFLAGS  += $(foreach v,$(FLASH_VARS),-Wl,--defsym=__$(v)__=$($(v)))
 
 # Add UF2_FAMILY, BOARD_MODEL, BOARD_HWID, and FIRMWARE_URL to the preprocessor definitions
 CPPFLAGS += -DUF2_FAMILY=$(UF2_FAMILY)
