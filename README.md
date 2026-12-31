@@ -41,13 +41,17 @@ Target MCU: STM32F103CBT6 (128 KB flash, 20 KB RAM).
 
 | Address range | Size | Region |
 | --- | --- | --- |
-| `0x08000000 – 0x080033FF` | 13 KB | Bootloader code |
-| `0x08003400 – 0x080037FF` | 1 KB | Bootloader shared data (`.boot_data`) |
-| `0x08003800 – 0x0801FBE7` | 115 688 B | Application firmware |
-| `0x0801FBE8 – 0x0801FBFF` | 24 B | Application metadata (`HWID`, version, CRC32) |
+| `0x08000000 – 0x080033E7` | 13 288 B | Bootloader code |
+| `0x080033E8 – 0x080033FF` | 24 B | Bootloader code metadata (`HWID`, version, CRC32) |
+| `0x08003400 – 0x080037E7` | 1 000 B | Bootloader shared data (`.boot_data`) |
+| `0x080037E8 – 0x080037FF` | 24 B | Bootloader shared data metadata (`HWID`, version, CRC32) |
+| `0x08003800 – 0x0801E3E7` | 109 544 B | Application firmware |
+| `0x0801E3E8 – 0x0801E3FF` | 24 B | Application metadata (`HWID`, version, CRC32) |
+| `0x0801E400 – 0x0801FBE7` | 6 120 B | Plugin module |
+| `0x0801FBE8 – 0x0801FBFF` | 24 B | Plugin module metadata (`HWID`, version, CRC32) |
 | `0x0801FC00 – 0x0801FFFF` | 1 KB | EEPROM emulation storage |
 
-The bootloader occupies the first **14 KB** (`0x3800` bytes) of flash, so application firmware must be linked to start at `0x08003800` and include the metadata/CRC32 footer immediately before the EEPROM region.
+The bootloader occupies the first **14 KB** (`0x3800` bytes) of flash, so application firmware must be linked to start at `0x08003800` and include the metadata/CRC32 footer at the end of its **107 KB** region, followed by the **6 KB** plugin module region immediately before the **1 KB** EEPROM region.
 
 ### Flashing the bootloader
 
