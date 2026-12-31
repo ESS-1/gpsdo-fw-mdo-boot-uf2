@@ -98,7 +98,7 @@ endif
 CPPFLAGS    += -MD
 CPPFLAGS    += -Wall -Wundef
 CPPFLAGS    += $(PICOLIBC_INC_FLAGS)
-CPPFLAGS    += -I$(INCLUDE_DIR) $(DEFS)
+CPPFLAGS    += -I$(INCLUDE_DIR) $(DEFS) -DNDEBUG
 
 ####################################################################
 # Linker flags
@@ -165,7 +165,7 @@ $(PICOLIBC_LIB): $(PICOLIBC_TOOLCHAIN)
 
 picolibc: $(PICOLIBC_LIB)
 
-LIB_CFLAGS := $(PICOLIBC_INC_FLAGS)
+LIB_CFLAGS := $(PICOLIBC_INC_FLAGS) -DNDEBUG
 LIB_CMD_PREFIX :=
 ifeq ($(LTO),1)
   LIB_CFLAGS += -flto -ffat-lto-objects
