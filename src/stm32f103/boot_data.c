@@ -98,11 +98,48 @@ __attribute__((section(".boot_data"), used)) const uint8_t lcd_init_commands[] =
     ST7735_NORON  , 0           , // 18: Normal display on, no args, no delay
 };
 
+// Flash memory sections
+__attribute__((section(".boot_data"), used)) const section_ref_t g_sections[] = {
+    {
+        .base_addr = FLASH_BASE,
+        .size      = BOOTLOADER_SIZE,
+        .type      = SECTION_TYPE_BOOTLOADER,
+        .flags     = SECTION_FLAGS_METADATA,
+    },
+    {
+        .base_addr = FLASH_BASE + BOOTLOADER_SIZE,
+        .size      = BOOTLOADER_DATA_SIZE,
+        .type      = SECTION_TYPE_BOOTLOADER_DATA,
+        .flags     = SECTION_FLAGS_METADATA,
+    },
+    {
+        .base_addr = FLASH_BASE + BOOTLOADER_SIZE + BOOTLOADER_DATA_SIZE,
+        .size      = APP_SIZE,
+        .type      = SECTION_TYPE_APPLICATION,
+        .flags     = SECTION_FLAGS_METADATA,
+    },
+    {
+        .base_addr = FLASH_BASE + BOOTLOADER_SIZE + BOOTLOADER_DATA_SIZE + APP_SIZE,
+        .size      = PLUGIN_MODULE_SIZE,
+        .type      = SECTION_TYPE_PLUGIN_MODULE,
+        .flags     = SECTION_FLAGS_METADATA | SECTION_FLAGS_OPTIONAL,
+    },
+    {
+        .base_addr = FLASH_BASE + BOOTLOADER_SIZE + BOOTLOADER_DATA_SIZE + APP_SIZE + PLUGIN_MODULE_SIZE,
+        .size      = EEPROM_SIZE,
+        .type      = SECTION_TYPE_EEPROM,
+        .flags     = 0,
+    },
+};
+
+_Static_assert((sizeof(g_sections) / sizeof(g_sections[0])) == G_SECTIONS_COUNT, "G_SECTIONS_COUNT does not match g_sections");
+
 
 // Boot data
 __attribute__((section(".boot_data.header"), used)) const boot_data_t g_boot_data = {
-    // Version
-    .bootloader_version = UF2_INFO_VERSION,
+    // Flash memory sections
+    .sections      = g_sections,
+    .section_count = G_SECTIONS_COUNT,
 
     // LCD initialization commands
     .display_config = {

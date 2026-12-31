@@ -30,7 +30,7 @@
 extern void target_gpio_enable(void);
 extern void target_gpio_disable(void);
 extern bool target_is_button_pressed(void);
-extern bool target_read_application(void);
+extern bool target_read_sections(void);
 extern void target_init();
 extern const usbd_driver* target_usb_init(void);
 extern void target_usb_pullup_enable(bool enable);

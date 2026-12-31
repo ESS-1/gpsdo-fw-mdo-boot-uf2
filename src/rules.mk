@@ -191,15 +191,21 @@ locm3: $(LIB_DIR)/lib$(LIBNAME).a
 %.images: %.bin %.hex %.list %.map
 	@printf "*** $* images generated ***\n"
 
-%.bin: %.elf
-	@printf "  OBJCOPY $(*).bin\n"
-	$(Q)$(OBJCOPY) -Obinary --gap-fill 0xff --pad-to=$$(($(FLASH_BASE) + $(BOOTLOADER_SIZE))) $(*).elf $(*).bin
+CRC_SCRIPT := $(LIB_MDO1A_CONFIG_DIR)/tools/update_crc.py
 
-%.hex: %.elf
+%.bin: %.elf $(CRC_SCRIPT)
+	@printf "  OBJCOPY $(*).bin\n"
+	$(Q)$(OBJCOPY) -Obinary --gap-fill 0xff --pad-to=$$(($(FLASH_BASE) + $(BOOTLOADER_SIZE) + $(BOOTLOADER_DATA_SIZE))) $(*).elf $(*).bin
+	@printf "  CRC32   $(*).bin (.rom_crc32)\n"
+	$(Q)python3 $(CRC_SCRIPT) .rom_crc32 $(*).bin $(*).elf --start-addr $(FLASH_BASE) --bin-base $(FLASH_BASE)
+	@printf "  CRC32   $(*).bin (.boot_data_crc32)\n"
+	$(Q)python3 $(CRC_SCRIPT) .boot_data_crc32 $(*).bin $(*).elf --start-section .boot_data --bin-base $(FLASH_BASE)
+
+%.hex: %.bin
 	@printf "  OBJCOPY $(*).hex\n"
 	$(Q)$(OBJCOPY) -Oihex $(*).elf $(*).hex
 
-%.list: %.elf
+%.list: %.bin
 	@printf "  OBJDUMP $(*).list\n"
 	$(Q)$(OBJDUMP) -S $(*).elf > $(*).list
 

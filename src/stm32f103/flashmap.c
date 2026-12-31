@@ -57,7 +57,7 @@ void flashmap_init(void)
         uint32_t flash_offset = i * BYTES_PER_CELL;
 
         uint16_t color;
-        if (flash_offset < BOOTLOADER_SIZE) {
+        if (flash_offset < (BOOTLOADER_SIZE + BOOTLOADER_DATA_SIZE)) {
             color = COLOR_FLASHMAP_BLOCK_BL;
         } else if (flash_offset < (TOTAL_FLASH_SIZE - EEPROM_SIZE)) {
             color = COLOR_FLASHMAP_BLOCK_APP;

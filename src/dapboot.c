@@ -36,7 +36,7 @@ static inline void __set_MSP(uint32_t topOfMainStack) {
 static void jump_to_application(void) __attribute__ ((noreturn));
 
 static void jump_to_application(void) {
-    vector_table_t* app_vector_table = (vector_table_t*)(FLASH_BASE + BOOTLOADER_SIZE);
+    vector_table_t* app_vector_table = (vector_table_t*)(FLASH_BASE + BOOTLOADER_SIZE + BOOTLOADER_DATA_SIZE);
 
     /* Use the application's vector table */
     target_relocate_vector_table();
@@ -56,7 +56,7 @@ int main(void) {
     bool isButtonPressed = target_is_button_pressed();
     target_gpio_disable();
 
-    bool isAppValid = target_read_application();
+    bool isAppValid = target_read_sections();
 
     // Jump to the app if the button is not pressed and the app is valid
     if (!isButtonPressed && isAppValid) {

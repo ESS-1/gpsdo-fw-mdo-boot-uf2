@@ -1,40 +1,55 @@
-/*
- * This file is part of the libopencm3 project.
- *
- * Copyright (C) 2015 Karl Palsson <karlp@tweak.net.au>
- *
- * This library is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Lesser General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This library is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Lesser General Public License for more details.
- *
- * You should have received a copy of the GNU Lesser General Public License
- * along with this library.  If not, see <http://www.gnu.org/licenses/>.
- */
+/* Linker script for STM32F103xB, 128K flash, 20K RAM. */
 
-/* Linker script for STM32F103x8, 64k flash, 20k RAM. */
-
-/* Define memory regions. */
+/* Memory regions. */
 MEMORY
 {
-    rom (rx)       : ORIGIN = 0x08000000, LENGTH = __BOOTLOADER_SIZE__ - __BOOTLOADER_DATA_SIZE__
-    boot_data (rx) : ORIGIN = 0x08000000 + (__BOOTLOADER_SIZE__ - __BOOTLOADER_DATA_SIZE__), LENGTH = __BOOTLOADER_DATA_SIZE__
-    ram (rwx)      : ORIGIN = 0x20000000, LENGTH = 20K
+    rom (rx)               : ORIGIN = 0x08000000, LENGTH = __BOOTLOADER_SIZE__ - __SECTION_METADATA_SIZE__
+    rom_metadata (r)       : ORIGIN = 0x08000000 + (__BOOTLOADER_SIZE__ - __SECTION_METADATA_SIZE__), LENGTH = __SECTION_METADATA_SIZE__
+    boot_data (rx)         : ORIGIN = 0x08000000 + __BOOTLOADER_SIZE__, LENGTH = __BOOTLOADER_DATA_SIZE__ - __SECTION_METADATA_SIZE__
+    boot_data_metadata (r) : ORIGIN = 0x08000000 + (__BOOTLOADER_SIZE__ + __BOOTLOADER_DATA_SIZE__ - __SECTION_METADATA_SIZE__), LENGTH = __SECTION_METADATA_SIZE__
+    ram (rwx)              : ORIGIN = 0x20000000, LENGTH = 20K
 }
 
 SECTIONS
 {
+    .rom_metadata :
+    {
+        . = ALIGN(4);
+        KEEP(*(.rom_metadata))
+        . = ALIGN(4);
+    } > rom_metadata
+
+    .rom_crc32 :
+    {
+        /* 4-byte placeholder for CRC32, patched by post-build script */
+        LONG(0x00000000);
+    } > rom_metadata
+
+    ASSERT(SIZEOF(.rom_metadata) + SIZEOF(.rom_crc32) == __SECTION_METADATA_SIZE__,
+           "Error: Invalid .rom_metadata size. Please verify that the metadata structure is defined and its size matches the allocated region.")
+
     .boot_data : ALIGN(4)
     {
         KEEP(*(.boot_data.header))
         KEEP(*(.boot_data))
         . = ALIGN(4);
     } > boot_data
+
+    .boot_data_metadata :
+    {
+        . = ALIGN(4);
+        KEEP(*(.boot_data_metadata))
+        . = ALIGN(4);
+    } > boot_data_metadata
+
+    .boot_data_crc32 :
+    {
+        /* 4-byte placeholder for CRC32, patched by post-build script */
+        LONG(0x00000000);
+    } > boot_data_metadata
+
+    ASSERT(SIZEOF(.boot_data_metadata) + SIZEOF(.boot_data_crc32) == __SECTION_METADATA_SIZE__,
+           "Error: Invalid .boot_data_metadata size. Please verify that the metadata structure is defined and its size matches the allocated region.")
 }
 
 /* Include the common ld script. */

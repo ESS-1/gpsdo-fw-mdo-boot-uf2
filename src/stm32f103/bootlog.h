@@ -1,5 +1,7 @@
 #pragma once
 
+#define MAX_MSG_LENGTH        23
+
 typedef enum {
     BOOTLOG_MSG_TYPE_INFO,
     BOOTLOG_MSG_TYPE_HIGHLIGHTED,

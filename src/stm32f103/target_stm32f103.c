@@ -32,6 +32,7 @@
 
 #include "target.h"
 #include "config.h"
+#include "boot_data.h"
 #include "si5351.h"
 #include "st7735.h"
 #include "systick_hal.h"
@@ -39,20 +40,21 @@
 #include "bootlog.h"
 #include "flashmap.h"
 #include "colors.h"
-#include "app_metadata_defs.h"
+#include "section_metadata_defs.h"
 
-_Static_assert((TOTAL_FLASH_SIZE >= BOOTLOADER_SIZE), "Incompatible flash size");
+_Static_assert((BOOTLOADER_SIZE + BOOTLOADER_DATA_SIZE + APP_SIZE + PLUGIN_MODULE_SIZE + EEPROM_SIZE == TOTAL_FLASH_SIZE), "Incompatible flash layout");
 
 
 typedef enum {
-    APP_STATUS_VALID        = 0,
-    APP_STATUS_NO_APP       = 1,
-    APP_STATUS_INVALID_HWID = 2,
-    APP_STATUS_CRC_ERROR    = 3,
-} AppStatus;
+    SECTION_STATUS_VALID,
+    SECTION_STATUS_EMPTY,
+    SECTION_STATUS_INVALID_HWID,
+    SECTION_STATUS_CRC_ERROR,
+} SectionStatus;
 
-static AppStatus      g_appStatus   = 0;
-static app_metadata_t g_appMetadata = { 0 };
+static SectionStatus g_sectionStatuses[G_SECTIONS_COUNT] = { 0 };
+static bool g_allSectionsValid = false;
+static bool g_bootloaderCrcError = false;
 
 
 static void target_error_handler(void) __attribute__((noreturn));
@@ -215,15 +217,12 @@ static bool target_pll_primary_out_init()
 
 static void target_pll_init()
 {
-    // Wait for contact bounce to settle before turning the OCXO on
-    HAL_Delay(750);
-
     // Enable OCXO
     gpio_set(OCXO_EN_GPIO_PORT, OCXO_EN_PIN);
     gpio_set_mode(OCXO_EN_GPIO_PORT, GPIO_MODE_OUTPUT_2_MHZ, GPIO_CNF_OUTPUT_PUSHPULL, OCXO_EN_PIN);
 
     // Wait for OCXO startup
-    HAL_Delay(500);
+    systick_delay(500);
 
     // Initialize I2C
     target_pll_i2c_init();
@@ -253,7 +252,7 @@ static void target_pll_init()
 
     // Switch to the normal operation mode
     bootlog_add("Done", BOOTLOG_MSG_TYPE_INFO);
-    HAL_Delay(750);
+    systick_delay(750);
 }
 
 static void target_clock_setup(void)
@@ -306,7 +305,7 @@ static uint32_t target_calculate_crc(uint32_t startAddr, uint32_t endAddr) {
     rcc_periph_clock_enable(RCC_CRC);
     crc_reset();
 
-    // Calculate the CRC32 of the application region
+    // Calculate the CRC32 of the requested flash region
     uint32_t crc = crc_calculate_block((uint32_t*)startAddr, (endAddr - startAddr) / sizeof(uint32_t));
 
     // Disable the CRC peripheral clock and reset the CRC module
@@ -317,80 +316,190 @@ static uint32_t target_calculate_crc(uint32_t startAddr, uint32_t endAddr) {
     return crc;
 }
 
-bool target_read_application(void) {
-    uint32_t appBaseAddr = (FLASH_BASE + BOOTLOADER_SIZE);
-    uint32_t appEndAddr = (FLASH_BASE + TOTAL_FLASH_SIZE - EEPROM_SIZE); // Points to a byte right after the last byte of the app region
+static bool target_section_metadata_is_empty(uint32_t metadataAddr)
+{
+    const volatile uint8_t* metadata = (const volatile uint8_t*)metadataAddr;
+    for (uint32_t i = 0; i < SECTION_METADATA_SIZE; ++i) {
+        if (metadata[i] != 0xFF) {
+            return false;
+        }
+    }
+    return true;
+}
 
-    // Read the application metadata
-    g_appMetadata = *G_APP_METADATA;
+bool target_read_sections(void) {
+    const char expectedHwid[HARDWARE_ID_SIZE] __attribute__((nonstring)) = BOARD_HWID;
 
-    g_appStatus = APP_STATUS_VALID;
+    g_bootloaderCrcError = false;
+    g_allSectionsValid = true;
 
-    // Check if the application is present by verifying the initial stack pointer value
-    if ((*(const volatile uint32_t*)appBaseAddr & 0x2FFE0000) != 0x20000000) {
-        g_appStatus = APP_STATUS_NO_APP;
-    } else {
-        // Check the hardware ID (not null-terminated!)
-        const char expectedHwid[HARDWARE_ID_SIZE] __attribute__((nonstring)) = BOARD_HWID;
-        if (memcmp(g_appMetadata.hardware_id, expectedHwid, HARDWARE_ID_SIZE) != 0) {
-            g_appStatus = APP_STATUS_INVALID_HWID;
-        } else {
-            // Check the application CRC
-            const uint32_t expectedCrc = *G_APP_CRC;
-            if (target_calculate_crc(appBaseAddr, appEndAddr - APP_CRC_SIZE) != expectedCrc) {
-                g_appStatus = APP_STATUS_CRC_ERROR;
+    for (uint32_t i = 0; i < G_SECTIONS_COUNT; ++i) {
+        const section_ref_t* section = &g_sections[i];
+        const bool hasMetadata = (section->flags & SECTION_FLAGS_METADATA) != 0;
+        const bool isOptional = (section->flags & SECTION_FLAGS_OPTIONAL) != 0;
+        SectionStatus status = SECTION_STATUS_VALID;
+
+        // Get the section status based on the metadata and CRC checks
+        if (hasMetadata) {
+            if (section->size < SECTION_METADATA_SIZE) {
+                // Normally, this should never happen since the section sizes are defined in g_sections, but we check just in case
+                status = SECTION_STATUS_EMPTY;
+            } else {
+                // Check the section metadata is not empty
+                const uint32_t metadataAddr = section->base_addr + section->size - SECTION_METADATA_SIZE;
+                if (target_section_metadata_is_empty(metadataAddr)) {
+                    status = SECTION_STATUS_EMPTY;
+                } else {
+                    // Read the section metadata
+                    const section_metadata_t* metadata = (const section_metadata_t*)metadataAddr;
+
+                    // Check the hardware ID (not null-terminated!)
+                    if (memcmp(metadata->hardware_id, expectedHwid, HARDWARE_ID_SIZE) != 0) {
+                        status = SECTION_STATUS_INVALID_HWID;
+                    } else {
+                        // Check the application CRC
+                        const uint32_t crcAddr = section->base_addr + section->size - SECTION_CRC_SIZE;
+                        const uint32_t expectedCrc = *(const volatile uint32_t*)crcAddr;
+                        if (target_calculate_crc(section->base_addr, crcAddr) != expectedCrc) {
+                            status = SECTION_STATUS_CRC_ERROR;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Store the section status and update the overall validity
+        g_sectionStatuses[i] = status;
+        const bool sectionValid = (status == SECTION_STATUS_VALID) ||
+                                  ((status == SECTION_STATUS_EMPTY) && isOptional);
+        if (!sectionValid) {
+            g_allSectionsValid = false;
+
+            // If the bootloader or bootloader data section is invalid, set the bootloader CRC error flag
+            if (section->type == SECTION_TYPE_BOOTLOADER ||
+                section->type == SECTION_TYPE_BOOTLOADER_DATA) {
+                g_bootloaderCrcError = true;
             }
         }
     }
 
-    return (g_appStatus == APP_STATUS_VALID);
+    return g_allSectionsValid;
 }
 
-static void target_log_app_info()
+static const char* target_section_name(section_type_t type)
 {
-    // Log the app status
-    switch (g_appStatus) {
-        case APP_STATUS_NO_APP:
-            bootlog_add("APP is missing!", BOOTLOG_MSG_TYPE_ERROR);
-            break;
-        case APP_STATUS_INVALID_HWID:
-            bootlog_add("APP HWID mismatch!", BOOTLOG_MSG_TYPE_ERROR);
-            break;
-        case APP_STATUS_CRC_ERROR:
-            bootlog_add("APP CRC error!", BOOTLOG_MSG_TYPE_ERROR);
-            break;
-        case APP_STATUS_VALID:
-            break;
+    switch (type) {
+        case SECTION_TYPE_BOOTLOADER:      return "BOOTLDR:";
+        case SECTION_TYPE_BOOTLOADER_DATA: return "BOOTDAT:";
+        case SECTION_TYPE_APPLICATION:     return "APP:";
+        case SECTION_TYPE_PLUGIN_MODULE:   return "PLUGIN:";
+        case SECTION_TYPE_EEPROM:          return "EEPROM:";
+        default:                           return "*UNKN*:";
     }
+}
 
-    if (g_appStatus != APP_STATUS_NO_APP)
-    {
-        // Show the app version
-        {
-            // Format the version string with a prefix
-            const char prefix[] = "APP ver.: ";
+static void target_log_section_statuses(void)
+{
+    for (uint32_t i = 0; i < G_SECTIONS_COUNT; ++i) {
+        const section_ref_t* section = &g_sections[i];
+        const SectionStatus status = g_sectionStatuses[i];
 
-            char message[sizeof(prefix) + APP_VERSION_SIZE] = { 0 };
-            strncpy(message, prefix, sizeof(message) - 1);
-            // Use memcpy instead of strncat to save a few bytes of flash
-            memcpy(message + sizeof(prefix) - 1, g_appMetadata.app_version, APP_VERSION_SIZE);
+        const uint32_t metadataAddr = section->base_addr + section->size - SECTION_METADATA_SIZE;
+        const section_metadata_t* metadata = (const section_metadata_t*)metadataAddr;
 
-            // Add the version string to the boot log
-            bootlog_add(message, BOOTLOG_MSG_TYPE_INFO);
+        const char* name = target_section_name(section->type);
+        const char* statusMsg = NULL;
+
+        char version[SECTION_VERSION_SIZE + 1] = { 0 };
+        char details[MAX_MSG_LENGTH] = { 0 };
+        BootlogMsgType messageType = BOOTLOG_MSG_TYPE_ERROR;
+
+        // Get the section status message based on the status
+        switch (status) {
+            case SECTION_STATUS_VALID:
+                if (section->flags & SECTION_FLAGS_METADATA) {
+                    memcpy(version, metadata->version, SECTION_VERSION_SIZE);
+                    statusMsg = version;
+                } else {
+                    statusMsg = "OK";
+                }
+
+                messageType = BOOTLOG_MSG_TYPE_HIGHLIGHTED;
+                break;
+
+            case SECTION_STATUS_EMPTY:
+                if (section->flags & SECTION_FLAGS_OPTIONAL) {
+                    statusMsg = "EMPTY";
+                    messageType = BOOTLOG_MSG_TYPE_INFO;
+                }
+                else {
+                    statusMsg = "MISSING";
+                }
+                break;
+
+            case SECTION_STATUS_INVALID_HWID:
+                statusMsg = "HWID MISMATCH";
+
+                // Copy the section hardware ID to the details
+                {
+                    // Use memcpy instead of strncpy to save a few bytes of flash
+                    char sectionHwId[HARDWARE_ID_SIZE + 1] = { 0 };
+                    memcpy(sectionHwId, metadata->hardware_id, HARDWARE_ID_SIZE);
+                    size_t sectionHwIdLen = strlen(sectionHwId);
+
+                    if (sectionHwIdLen > 0) {
+                        size_t offset = 0;
+                        if (sectionHwIdLen < MAX_MSG_LENGTH) {
+                            offset = MAX_MSG_LENGTH - sectionHwIdLen - 1;
+                        } else {
+                            sectionHwIdLen = MAX_MSG_LENGTH - 1;
+                        }
+
+                        // Right-align the hardware ID
+                        memset(details, (int)' ', MAX_MSG_LENGTH - 1);
+                        memcpy(details + offset, sectionHwId, sectionHwIdLen);
+                    }
+                }
+
+                break;
+
+            case SECTION_STATUS_CRC_ERROR:
+                statusMsg = "CRC ERR";
+                break;
+
+            default:
+                statusMsg = "*UNKN*";
+                break;
         }
 
-        // Show the HWID
-        {
-            // Format the HWID string with a prefix
-            const char prefix[] = "APP HWID: ";
+        // Format the message with the section name and statusMsg
+        if (statusMsg != NULL) {
+            char message[MAX_MSG_LENGTH] = { 0 };
 
-            char message[sizeof(prefix) + HARDWARE_ID_SIZE] = { 0 };
-            strncpy(message, prefix, sizeof(message) - 1);
-            // Use memcpy instead of strncat to save a few bytes of flash
-            memcpy(message + sizeof(prefix) - 1, g_appMetadata.hardware_id, HARDWARE_ID_SIZE);
+            size_t nameLen = strlen(name);
+            size_t statusMsgLen = strlen(statusMsg);
 
-            // Add the HWID string to the boot log
-            bootlog_add(message, BOOTLOG_MSG_TYPE_INFO);
+            // Ensure the name length does not exceed the maximum message length
+            if (nameLen >= MAX_MSG_LENGTH) {
+                nameLen = MAX_MSG_LENGTH - 1;
+            }
+
+            // If the combined length exceeds the maximum, truncate the statusMsg
+            if (statusMsgLen >= MAX_MSG_LENGTH - nameLen) {
+                statusMsgLen = MAX_MSG_LENGTH - nameLen - 1;
+            }
+
+            // Copy name and statusMsg into the message buffer
+            memset(message, (int)' ', MAX_MSG_LENGTH - 1);
+            memcpy(message, name, nameLen);
+            memcpy(message + MAX_MSG_LENGTH - statusMsgLen - 1, statusMsg, statusMsgLen);
+
+            bootlog_add(message, messageType);
+
+            // Log additional details
+            if (details[0] != '\0') {
+                bootlog_add(details, messageType);
+            }
         }
     }
 }
@@ -409,13 +518,26 @@ void target_init()
     // Log bootloader info
     bootlog_add("BOOT MODE", BOOTLOG_MSG_TYPE_HIGHLIGHTED);
     bootlog_add("Ver. " UF2_INFO_VERSION "-" UF2_VERSION, BOOTLOG_MSG_TYPE_INFO);
+    bootlog_add("HW ID: " BOARD_HWID, BOOTLOG_MSG_TYPE_INFO);
+
+    // Show error and stop if bootloader or bootloader data section is invalid
+    if (g_bootloaderCrcError) {
+        bootlog_add("Bootloader CRC error!", BOOTLOG_MSG_TYPE_ERROR);
+        target_error_handler();
+    }
+
+    // Log flash info
     char flashInfo[23] = { '\0' };
     target_get_flash_info_str(flashInfo, sizeof(flashInfo) / sizeof(flashInfo[0]));
     bootlog_add(flashInfo, BOOTLOG_MSG_TYPE_INFO);
 
-    // Log application info
-    target_log_app_info();
+    // Delay to allow the user to read the messages
+    systick_delay(1000);
+    // Show section statuses last so all of them remain visible on the boot screen
+    target_log_section_statuses();
 
+    // Wait for contact bounce to settle before turning the OCXO on and also to allow the user to read the messages
+    systick_delay(1000);
     // Setup OCXO clock
     target_pll_init();
     target_clock_setup();
@@ -473,7 +595,7 @@ void target_get_serial_number(char* dest, size_t dest_len) {
 }
 
 void target_relocate_vector_table(void) {
-    SCB_VTOR = (FLASH_BASE + BOOTLOADER_SIZE) & 0xFFFF;
+    SCB_VTOR = (FLASH_BASE + BOOTLOADER_SIZE + BOOTLOADER_DATA_SIZE) & 0xFFFF;
 }
 
 void target_flash_unlock(void) {
@@ -545,7 +667,7 @@ void target_on_fw_update_completed(void)
     target_usb_pullup_enable(false);
 
     // Reset the device
-    HAL_Delay(3500);
+    systick_delay(3500);
     scb_reset_system();
     while (1) {}
 }
