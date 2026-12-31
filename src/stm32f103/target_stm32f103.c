@@ -420,11 +420,11 @@ static void target_log_section_statuses(void)
                 if (section->flags & SECTION_FLAGS_METADATA) {
                     memcpy(version, metadata->version, SECTION_VERSION_SIZE);
                     statusMsg = version;
+                    messageType = BOOTLOG_MSG_TYPE_HIGHLIGHTED;
                 } else {
                     statusMsg = "OK";
+                    messageType = BOOTLOG_MSG_TYPE_INFO;
                 }
-
-                messageType = BOOTLOG_MSG_TYPE_HIGHLIGHTED;
                 break;
 
             case SECTION_STATUS_EMPTY:
