@@ -34,9 +34,10 @@ static void flashmap_draw_cell(int cell, uint16_t color)
 void flashmap_init(void)
 {
     // Draw legend
-    ST7735_WriteString(0,       GRID_Y,     "BL",  CompressedFont_7x10, COLOR_FLASHMAP_BLOCK_BL,  COLOR_BG);
-    ST7735_WriteString(2*7 + 3, GRID_Y,     "EE",  CompressedFont_7x10, COLOR_FLASHMAP_BLOCK_EE,  COLOR_BG);
-    ST7735_WriteString(5,       GRID_Y + 9, "APP", CompressedFont_7x10, COLOR_FLASHMAP_BLOCK_APP, COLOR_BG);
+    ST7735_WriteString(0,       GRID_Y,     "BL", CompressedFont_7x10, COLOR_FLASHMAP_BLOCK_BL,  COLOR_BG);
+    ST7735_WriteString(2*7 + 3, GRID_Y,     "AP", CompressedFont_7x10, COLOR_FLASHMAP_BLOCK_APP, COLOR_BG);
+    ST7735_WriteString(0,       GRID_Y + 9, "PL", CompressedFont_7x10, COLOR_FLASHMAP_BLOCK_PLG, COLOR_BG);
+    ST7735_WriteString(2*7 + 3, GRID_Y + 9, "EE", CompressedFont_7x10, COLOR_FLASHMAP_BLOCK_EE,  COLOR_BG);
 
     // Draw horizontal gridlines
     int y = GRID_Y;
@@ -59,8 +60,10 @@ void flashmap_init(void)
         uint16_t color;
         if (flash_offset < (BOOTLOADER_SIZE + BOOTLOADER_DATA_SIZE)) {
             color = COLOR_FLASHMAP_BLOCK_BL;
-        } else if (flash_offset < (TOTAL_FLASH_SIZE - EEPROM_SIZE)) {
+        } else if (flash_offset < (BOOTLOADER_SIZE + BOOTLOADER_DATA_SIZE + APP_SIZE)) {
             color = COLOR_FLASHMAP_BLOCK_APP;
+        } else if (flash_offset < (BOOTLOADER_SIZE + BOOTLOADER_DATA_SIZE + APP_SIZE + PLUGIN_MODULE_SIZE)) {
+            color = COLOR_FLASHMAP_BLOCK_PLG;
         } else {
             color = COLOR_FLASHMAP_BLOCK_EE;
         }
