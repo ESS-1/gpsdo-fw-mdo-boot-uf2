@@ -157,7 +157,7 @@ static void uf2_timer_start(int delay) {
 }
 
 // called roughly every 1ms
-void ghostfat_1ms() {
+void ghostfat_1ms(void) {
     ms++;
 
     if (resetTime && ms >= resetTime) {

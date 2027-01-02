@@ -189,7 +189,7 @@ static void target_lcd_init(void)
     ST7735_EnableDisplay(true);
 }
 
-static bool target_pll_primary_out_init()
+static bool target_pll_primary_out_init(void)
 {
     si5351_Init(0, SI5351_CRYSTAL_LOAD_6PF, false);
 
@@ -215,7 +215,7 @@ static bool target_pll_primary_out_init()
     return true;
 }
 
-static void target_pll_init()
+static void target_pll_init(void)
 {
     // Enable OCXO
     gpio_set(OCXO_EN_GPIO_PORT, OCXO_EN_PIN);
@@ -504,7 +504,7 @@ static void target_log_section_statuses(void)
     }
 }
 
-void target_init()
+void target_init(void)
 {
     // Init systick for 8MHz HSI and 8MHz SYSCLK
     systick_init(8000000);
